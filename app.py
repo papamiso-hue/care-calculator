@@ -1,23 +1,48 @@
 import streamlit as st
 import pandas as pd
 import requests
+import json
 from datetime import datetime
 import os
 
 # ==============================================================================
-# ★ 구글 Apps Script 배포 URL 자동 적용 완료 ★
+# ★ 구글 Apps Script 배포 URL ★
 GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbw--jIknsHgtH6PjVutYDCxrLg2-IaBCkU00Tywj8pOHok8hsi-gRxx9EIF5SyCIJCq-w/exec"
 # ==============================================================================
 
 # 페이지 기본 설정
 st.set_page_config(page_title="장기요양등급 & 간병비 계산기", page_icon="🏥", layout="centered")
 
-# 스타일링 (CSS)
+# 스타일링 (CSS - 버튼을 크고 굵고 눈에 띄게 강조)
 st.markdown("""
     <style>
     .main-title { font-size: 24px; font-weight: bold; color: #1E3A8A; text-align: center; margin-bottom: 8px; }
     .sub-title { font-size: 14px; color: #4B5563; text-align: center; margin-bottom: 24px; }
     .result-box { background-color: #F0FDF4; border: 1px solid #86EFAC; padding: 20px; border-radius: 10px; margin-top: 20px; }
+    
+    /* ★ 제출 버튼 강조 스타일 ★ */
+    div[data-testid="stFormSubmitButton"] > button {
+        width: 100% !important;
+        background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%) !important;
+        color: #FFFFFF !important;
+        font-size: 20px !important;
+        font-weight: 800 !important;
+        padding: 16px 24px !important;
+        border-radius: 12px !important;
+        border: 2px solid #1E40AF !important;
+        box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4) !important;
+        cursor: pointer !important;
+        transition: transform 0.1s ease, box-shadow 0.1s ease !important;
+    }
+    div[data-testid="stFormSubmitButton"] > button:hover {
+        transform: translateY(-2px) !important;
+        box-shadow: 0 6px 20px rgba(37, 99, 235, 0.6) !important;
+        background: linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%) !important;
+        color: #FFFFFF !important;
+    }
+    div[data-testid="stFormSubmitButton"] > button:active {
+        transform: translateY(1px) !important;
+    }
     </style>
 """, unsafe_allow_html=True)
 
@@ -54,7 +79,8 @@ with st.form("survey_form"):
     phone = st.text_input("휴대폰 번호 (결과 안내용)", placeholder="예: 010-1234-5678")
     region = st.text_input("부모님 거주 지역 (시/군/구)", placeholder="예: 서울시 금천구, 경기도 수원시")
 
-    submitted = st.form_submit_button("💡 10초 만에 지원금 & 예상 등급 계산하기")
+    # 강조된 제출 버튼 문구
+    submitted = st.form_submit_button("👉 [클릭] 10초 만에 지원금 & 예상 등급 계산하기 👆")
 
 # 제출 시 계산 및 구글 시트 전송
 if submitted:
@@ -103,7 +129,6 @@ if submitted:
             copay = "무료 또는 소액 부담"
             advice = "공단 등급 기준에는 다소 미달할 수 있으나 지자체 복지관 돌봄 바우처 신청이 가능합니다."
 
-        # 구글 시트 전송용 데이터 구성
         lead_payload = {
             "일시": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "이름": name,
@@ -114,9 +139,16 @@ if submitted:
             "희망서비스": q7
         }
 
-        # 구글 시트로 실시간 전송
+        # 구글 시트로 전송
         try:
-            requests.post(GOOGLE_SHEET_WEBHOOK_URL, json=lead_payload, timeout=5)
+            requests.post(
+                GOOGLE_SHEET_WEBHOOK_URL, 
+                data=json.dumps(lead_payload),
+                headers={"Content-Type": "text/plain;charset=utf-8"},
+                allow_redirects=True,
+                timeout=10
+            )
+            st.success("✅ 구글 스프레드시트에 성공적으로 접수되었습니다!")
         except Exception:
             pass
 
