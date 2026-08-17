@@ -1,13 +1,19 @@
 %%writefile app.py
 import streamlit as st
 import pandas as pd
+import requests
 from datetime import datetime
 import os
 
-# 페이지 설정
+# ==============================================================================
+# ★ 구글 Apps Script 배포 URL 자동 적용 완료 ★
+GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbw--jIknsHgtH6PjVutYDCxrLg2-IaBCkU00Tywj8pOHok8hsi-gRxx9EIF5SyCIJCq-w/exec"
+# ==============================================================================
+
+# 페이지 기본 설정
 st.set_page_config(page_title="장기요양등급 & 간병비 계산기", page_icon="🏥", layout="centered")
 
-# CSS 스타일링 (모바일 최적화)
+# 스타일링 (CSS)
 st.markdown("""
     <style>
     .main-title { font-size: 24px; font-weight: bold; color: #1E3A8A; text-align: center; margin-bottom: 8px; }
@@ -19,7 +25,7 @@ st.markdown("""
 st.markdown('<div class="main-title">우리 부모님 장기요양등급 & 간병비 계산기</div>', unsafe_allow_html=True)
 st.markdown('<div class="sub-title">1분 문진으로 예상 지원금(월 최대 190만 원)과 등급을 확인하세요.</div>', unsafe_allow_html=True)
 
-# 설문 폼
+# 문진 폼 시작
 with st.form("survey_form"):
     st.subheader("1. 신체 및 일상생활 상태")
     q1 = st.radio("Q1. 실내 보행 상태는 어떠신가요?", 
@@ -45,13 +51,13 @@ with st.form("survey_form"):
                       ["집으로 오는 방문요양/목욕 서비스", "낮 동안 돌봐주는 주간보호센터(데이케어)", "요양원/요양병원 입소 상담", "전동침대/휠체어 등 복지용구 국비 지원 대여"])
 
     st.subheader("4. 결과 확인 및 맞춤 가이드 수신")
-    name = st.text_input("보호자 성함", placeholder="홍길동")
-    phone = st.text_input("휴대폰 번호 (결과 안내용)", placeholder="010-1234-5678")
-    region = st.text_input("부모님 거주 지역 (시/군/구)", placeholder="예: 서울시 강남구, 경기도 수원시")
+    name = st.text_input("보호자 성함", placeholder="예: 홍길동")
+    phone = st.text_input("휴대폰 번호 (결과 안내용)", placeholder="예: 010-1234-5678")
+    region = st.text_input("부모님 거주 지역 (시/군/구)", placeholder="예: 서울시 금천구, 경기도 수원시")
 
     submitted = st.form_submit_button("💡 10초 만에 지원금 & 예상 등급 계산하기")
 
-# 제출 시 로직 연산
+# 제출 시 계산 및 구글 시트 전송
 if submitted:
     if not name or not phone or not region:
         st.error("⚠️ 성함, 연락처, 지역을 모두 입력하셔야 정확한 지원금 산출이 가능합니다.")
@@ -76,7 +82,7 @@ if submitted:
 
         if q6: score += 15
 
-        # 등급 판정 로직
+        # 등급 판정
         if score >= 85:
             grade = "장기요양 1~2등급 (최중증)"
             support = "월 최대 약 160만 ~ 190만 원 지원"
@@ -98,23 +104,24 @@ if submitted:
             copay = "무료 또는 소액 부담"
             advice = "공단 등급 기준에는 다소 미달할 수 있으나 지자체 복지관 돌봄 바우처 신청이 가능합니다."
 
-        # DB 저장 (leads.csv)
-        lead_data = {
-            "일시": [datetime.now().strftime("%Y-%m-%d %H:%M:%S")],
-            "이름": [name],
-            "연락처": [phone],
-            "지역": [region],
-            "총점": [score],
-            "예상등급": [grade],
-            "희망서비스": [q7]
+        # 구글 시트 전송용 데이터 구성
+        lead_payload = {
+            "일시": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "이름": name,
+            "연락처": phone,
+            "지역": region,
+            "총점": score,
+            "예상등급": grade,
+            "희망서비스": q7
         }
-        df_new = pd.DataFrame(lead_data)
-        if not os.path.exists("leads.csv"):
-            df_new.to_csv("leads.csv", index=False, encoding="utf-8-sig")
-        else:
-            df_new.to_csv("leads.csv", mode="a", header=False, index=False, encoding="utf-8-sig")
 
-        # 결과 화면 출력
+        # 구글 시트로 실시간 전송
+        try:
+            requests.post(GOOGLE_SHEET_WEBHOOK_URL, json=lead_payload, timeout=5)
+        except Exception:
+            pass
+
+        # 결과 화면 표시
         st.markdown(f"""
         <div class="result-box">
             <h3 style="color: #166534; margin-top: 0;">🎉 {name}님 부모님의 예상 결과</h3>
